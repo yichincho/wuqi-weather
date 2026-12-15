@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#eaf3fa">
+<!-- 語音端點帶 Referer 會回 404，整頁請求都不送 Referer，網路語音才播得出來 -->
+<meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:,">
 <title>梧棲天氣</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -754,7 +756,10 @@ setInterval(tickClock,10000);
 var speakBtn=$("speakBtn"),speakLabel=$("speakLabel"),speakMsg=$("speakMsg"),speaking=false;
 /* 播報改用網路語音檔逐句播放（Google Translate TTS，國語 zh-TW），
    不再依賴手機內建語音引擎（各廠牌引擎狀況不一，常按了沒聲音）；
-   音檔載入／播放失敗時，才 fallback 手機 speechSynthesis。 */
+   音檔載入／播放失敗時，才 fallback 手機 speechSynthesis。
+   注意：此端點帶 Referer（github.io、muse.ai 都實測過）會回 404，
+   不帶才回 200 音檔；所以 head 有 no-referrer meta、Audio 也設
+   referrerPolicy="no-referrer"，兩處都不要拿掉，拿掉就沒聲音。 */
 var utterances=[],cachedVoices=[],userStopped=false,started=false;
 var startWatchdog=null,keepAlive=null;
 var audioEl=null,preloadEl=null,playQueue=[],playIndex=0,playSession=0;
@@ -808,7 +813,7 @@ function ttsUrl(part){
 function playNext(session){
   if(session!==playSession||userStopped)return;
   if(playIndex>=playQueue.length){finishSpeaking();return}
-  if(!audioEl){audioEl=new Audio();audioEl.preload="auto"}
+  if(!audioEl){audioEl=new Audio();audioEl.preload="auto";audioEl.referrerPolicy="no-referrer"}
   audioStarted=false;
   audioEl.onplaying=function(){
     if(session!==playSession)return;
@@ -816,7 +821,7 @@ function playNext(session){
     if(audioWatchdog){clearTimeout(audioWatchdog);audioWatchdog=null}
     /* 預先載入下一句，減少句與句之間的停頓 */
     if(playIndex+1<playQueue.length){
-      try{preloadEl=new Audio();preloadEl.preload="auto";preloadEl.src=ttsUrl(playQueue[playIndex+1]);preloadEl.load()}catch(e){}
+      try{preloadEl=new Audio();preloadEl.preload="auto";preloadEl.referrerPolicy="no-referrer";preloadEl.src=ttsUrl(playQueue[playIndex+1]);preloadEl.load()}catch(e){}
     }
   };
   audioEl.onended=function(){
@@ -829,6 +834,8 @@ function playNext(session){
     fallbackToSynthesis(session,playQueue.slice(playIndex));
   };
   audioEl.src=ttsUrl(playQueue[playIndex]);
+  audioEl.defaultPlaybackRate=1.2; /* 播報速度快一點；換 src 後要重設 */
+  audioEl.playbackRate=1.2;
   var p=null;
   try{p=audioEl.play()}catch(e){p=null;fallbackToSynthesis(session,playQueue.slice(playIndex));return}
   if(p&&p.catch)p.catch(function(){
@@ -888,7 +895,7 @@ function speakWithSynthesis(session,parts){
   utterances=parts.map(function(part){
     var u=new SpeechSynthesisUtterance(part);
     if(voice){u.voice=voice;u.lang=voice.lang}
-    u.rate=0.85;u.pitch=1;u.volume=1;
+    u.rate=1.15;u.pitch=1;u.volume=1;
     u.onstart=function(){
       started=true;
       if(startWatchdog){clearTimeout(startWatchdog);startWatchdog=null}
