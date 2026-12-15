@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#eaf3fa">
+<link rel="icon" href="data:,">
+<title>梧棲天氣</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme: light dark;
+  --bg:#eaf3fa; --card:#ffffff; --ink:#12212e; --sub:#42586a;
+  --line:#cfdfec; --blue:#0b6bcb; --blue-ink:#ffffff;
+  --rain:#0b6bcb; --good:#0d7a3e; --warn:#b3540a; --bad:#b3261e;
+  --alert:#a63d00; --alert-ink:#ffffff;
+  --banner:#0b6bcb; --banner-ink:#ffffff;
+  --shadow:0 2px 10px rgba(18,50,80,.10);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0c1620; --card:#16242f; --ink:#f2f7fb; --sub:#b9cbd9;
+    --line:#2b3f4f; --blue:#3d9be9; --rain:#5db2f0;
+    --good:#4cc38a; --warn:#f0a35e; --bad:#ff8a80;
+    --banner:#0e4d86; --shadow:none;
+  }
+}
+/* 夜間（20:30 後到隔天 04:30）：不更新，畫面稍微變暗不刺眼 */
+body.night{--bg:#d3e0ec;--card:#e9eff5;--line:#b9cddd;--banner:#0a4f8f;--blue:#0a5cab;--shadow:none}
+@media (prefers-color-scheme: dark){
+  body.night{--bg:#070f16;--card:#101c26;--line:#223544;--banner:#0a3d68;--blue:#2b7fc4}
+}
+body,.banner,.now,.tile,.seg,.tomorrow,.week,#speakBtn{transition:background-color .8s ease}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+body{
+  font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+  background:var(--bg); color:var(--ink); line-height:1.35;
+  padding:14px 14px 0;
+}
+.wrap{max-width:760px;margin:0 auto;padding-bottom:150px}
+
+/* LINE 內建瀏覽器沒有語音：最上方大字提示（正常瀏覽器不顯示，在版面流內不遮內容） */
+.line-warn{
+  display:none;background:var(--alert);color:var(--alert-ink);
+  border-radius:24px;padding:20px;margin-bottom:14px;box-shadow:var(--shadow);
+}
+.line-warn.show{display:block}
+.line-warn p{font-size:clamp(24px,6.6vw,34px);font-weight:900;line-height:1.4}
+#copyLinkBtn{
+  width:100%;min-height:72px;margin-top:16px;border:none;border-radius:20px;cursor:pointer;
+  background:#ffffff;color:#7a2e00;font:inherit;
+  font-size:clamp(27px,7.4vw,34px);font-weight:900;letter-spacing:.04em;
+}
+#copyLinkBtn:active{transform:scale(.985)}
+
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding:4px 2px 12px}
+.place{font-size:clamp(28px,7vw,40px);font-weight:900;letter-spacing:.02em}
+.date{font-size:clamp(20px,5.4vw,28px);font-weight:700;color:var(--sub);margin-top:2px}
+.clock{text-align:right}
+.clock .t{font-size:clamp(40px,11vw,64px);font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+.clock .ampm{font-size:clamp(20px,5.4vw,28px);font-weight:700;color:var(--sub)}
+
+.banner{
+  background:var(--banner);color:var(--banner-ink);border-radius:24px;
+  padding:22px 20px;display:flex;align-items:center;gap:18px;box-shadow:var(--shadow);
+}
+.banner .icon{flex:0 0 auto;width:clamp(84px,24vw,130px);height:clamp(84px,24vw,130px)}
+.banner .icon svg{width:100%;height:100%;display:block}
+.banner h1{font-size:clamp(38px,10.5vw,60px);font-weight:900;line-height:1.18}
+.banner .sub{font-size:clamp(22px,6vw,32px);font-weight:700;opacity:.92;margin-top:6px}
+
+.now{
+  background:var(--card);border-radius:24px;box-shadow:var(--shadow);
+  margin-top:14px;padding:18px 20px;display:flex;align-items:center;justify-content:space-between;gap:14px;
+}
+.now .big{font-size:clamp(84px,26vw,150px);font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+.now .big small{font-size:.42em;font-weight:900}
+.now .meta{text-align:right;font-size:clamp(22px,6vw,32px);font-weight:700;line-height:1.5}
+.now .meta .lab{color:var(--sub);font-size:.78em}
+
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+.tile{background:var(--card);border-radius:24px;box-shadow:var(--shadow);padding:18px}
+.tile .lab{font-size:clamp(20px,5.4vw,27px);font-weight:700;color:var(--sub)}
+.tile .val{font-size:clamp(46px,13vw,72px);font-weight:900;line-height:1.15;font-variant-numeric:tabular-nums}
+.tile .note{font-size:clamp(22px,6vw,31px);font-weight:900;line-height:1.3}
+.tile .note.good{color:var(--good)} .tile .note.warn{color:var(--warn)} .tile .note.bad{color:var(--bad)}
+.tile .when{font-size:clamp(21px,5.8vw,30px);font-weight:900;line-height:1.3;color:var(--rain);margin-top:6px}
+.tile .when.good{color:var(--good)}
+#clothNote{font-size:clamp(30px,8.6vw,46px);line-height:1.25}
+
+h2{font-size:clamp(26px,7vw,36px);font-weight:900;margin:26px 2px 12px}
+.segs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.seg{background:var(--card);border-radius:22px;box-shadow:var(--shadow);padding:16px 8px;text-align:center}
+.seg .name{font-size:clamp(24px,6.6vw,34px);font-weight:900}
+.seg .icon{width:clamp(56px,16vw,84px);height:clamp(56px,16vw,84px);margin:8px auto 4px}
+.seg .icon svg{width:100%;height:100%;display:block}
+.seg .cond{font-size:clamp(20px,5.6vw,28px);font-weight:700;color:var(--sub)}
+.seg .temp{font-size:clamp(27px,7.6vw,40px);font-weight:900;font-variant-numeric:tabular-nums;margin-top:4px}
+.seg .rain{font-size:clamp(19px,5.2vw,26px);font-weight:700;color:var(--rain);margin-top:2px}
+
+.tomorrow{
+  background:var(--card);border-radius:24px;box-shadow:var(--shadow);
+  padding:18px 20px;display:flex;align-items:center;gap:16px;
+}
+.tomorrow .icon{width:clamp(64px,18vw,96px);height:clamp(64px,18vw,96px);flex:0 0 auto}
+.tomorrow .icon svg{width:100%;height:100%;display:block}
+.tomorrow .main{font-size:clamp(28px,7.6vw,42px);font-weight:900;line-height:1.3}
+.tomorrow .sub{font-size:clamp(21px,5.8vw,29px);font-weight:700;color:var(--sub)}
+.tomorrow .when{font-size:clamp(22px,6vw,31px);font-weight:900;line-height:1.3;color:var(--rain);margin-top:3px}
+.week{background:var(--card);border-radius:24px;box-shadow:var(--shadow);padding:6px 16px}
+.week .row{display:flex;align-items:center;gap:10px;padding:13px 0;border-bottom:2px solid var(--line)}
+.week .row:last-child{border-bottom:none}
+.week .day{font-size:clamp(23px,6.2vw,34px);font-weight:900;min-width:3.1em;white-space:nowrap}
+.week .icon{width:42px;height:42px;flex:0 0 auto}
+.week .icon svg{width:100%;height:100%;display:block}
+.week .cond{font-size:clamp(20px,5.4vw,27px);font-weight:700;color:var(--sub);flex:1;min-width:0}
+.week .temp{font-size:clamp(23px,6.2vw,34px);font-weight:900;font-variant-numeric:tabular-nums;white-space:nowrap}
+.week .rain{font-size:clamp(17px,4.8vw,24px);font-weight:700;color:var(--rain);text-align:right;white-space:nowrap}
+@media (max-width:520px){.week .cond{display:none}.week .temp{flex:1;text-align:right}}
+
+.foot{margin-top:22px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.status{font-size:17px;font-weight:500;color:var(--sub);line-height:1.5}
+.status .stale{color:var(--warn);font-weight:700}
+.status .night-note{color:var(--sub);font-weight:700}
+.setup-btn{
+  flex:0 0 auto;font:inherit;font-size:16px;font-weight:700;color:var(--sub);
+  background:none;border:2px solid var(--line);border-radius:999px;
+  padding:10px 18px;min-height:44px;cursor:pointer;
+}
+
+.speakbar{
+  position:fixed;left:0;right:0;bottom:0;z-index:20;
+  padding:12px 14px calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  background:linear-gradient(to top,var(--bg) 72%,transparent);
+}
+.speakbar .inner{max-width:760px;margin:0 auto}
+#speakBtn{
+  width:100%;min-height:92px;border:none;border-radius:26px;cursor:pointer;
+  background:var(--blue);color:var(--blue-ink);font:inherit;
+  font-size:clamp(34px,9.5vw,48px);font-weight:900;letter-spacing:.04em;
+  display:flex;align-items:center;justify-content:center;gap:16px;
+  box-shadow:0 6px 20px rgba(11,107,203,.35);
+}
+#speakBtn:active{transform:scale(.985)}
+#speakBtn svg{width:1.15em;height:1.15em;flex:0 0 auto}
+#speakBtn.speaking{background:var(--bad);box-shadow:0 6px 20px rgba(179,38,30,.35)}
+/* 播報失敗時的大字錯誤訊息，顯示在按鈕上方，方便家人回報原因 */
+.speech-msg{
+  display:none;background:var(--alert);color:var(--alert-ink);
+  border-radius:20px;padding:16px 18px;margin-bottom:12px;box-shadow:var(--shadow);
+  font-size:clamp(22px,6vw,30px);font-weight:900;line-height:1.45;
+}
+.speech-msg.show{display:block}
+
+.overlay{
+  position:fixed;inset:0;z-index:40;background:rgba(8,20,32,.62);
+  display:none;align-items:flex-end;justify-content:center;
+}
+.overlay.open{display:flex}
+.sheet{
+  background:var(--card);color:var(--ink);width:100%;max-width:760px;
+  max-height:88vh;overflow-y:auto;border-radius:26px 26px 0 0;
+  padding:24px 22px calc(24px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+}
+.sheet h3{font-size:26px;font-weight:900;margin-bottom:6px}
+.sheet p.intro{font-size:17px;color:var(--sub);line-height:1.6;margin-bottom:14px}
+.sheet ol{margin:0 0 6px 1.35em;font-size:18px;line-height:1.75;font-weight:500}
+.sheet ol b{font-weight:900}
+.sheet .note{font-size:16px;color:var(--sub);line-height:1.65;margin-top:12px}
+.sheet .close{
+  width:100%;min-height:60px;margin-top:18px;border:none;border-radius:18px;cursor:pointer;
+  background:var(--blue);color:var(--blue-ink);font:inherit;font-size:22px;font-weight:900;
+}
+/* 手機第一屏：結論、溫度、下雨、穿衣、三個時段都要在固定按鈕上方完整露出 */
+@media (max-width:640px){
+  body{padding:10px 12px 0}
+  .wrap{padding-bottom:128px}
+  .top{padding:0 2px 8px}
+  .place{font-size:27px;line-height:1.15}
+  .date{font-size:19px;margin-top:1px}
+  .clock .t{font-size:42px}
+  .clock .ampm{font-size:19px}
+  .banner{padding:13px 16px;gap:12px;border-radius:20px}
+  .banner .icon{width:56px;height:56px}
+  .banner h1{font-size:31px;line-height:1.16}
+  .banner .sub{font-size:20px;line-height:1.3;margin-top:4px}
+  .now{margin-top:10px;padding:9px 16px;border-radius:20px}
+  .now .big{font-size:70px}
+  .now .meta{font-size:20px;line-height:1.45}
+  .duo{gap:10px;margin-top:10px}
+  .tile{padding:11px 14px;border-radius:20px}
+  .tile .lab{font-size:18px}
+  .tile .val{font-size:42px}
+  .tile .note{font-size:22px}
+  .tile .when{font-size:19px;margin-top:4px}
+  #clothNote{font-size:30px}
+  #clothSub{font-size:17px;line-height:1.35}
+  h2{font-size:25px;margin:12px 2px 6px}
+  .segs{gap:8px}
+  .seg{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:2px;padding:7px 6px;border-radius:18px}
+  .seg .name{font-size:25px;line-height:1.2}
+  .seg .icon{width:34px;height:34px;margin:0}
+  .seg .cond{grid-column:1/-1;font-size:18px;line-height:1.25}
+  .seg .temp{grid-column:1/-1;font-size:25px;line-height:1.2;margin-top:1px}
+  .seg .rain{grid-column:1/-1;font-size:17px;line-height:1.25;margin-top:1px}
+  h2.fold{margin-top:max(20px,calc(100svh - 782px))}
+  .speakbar{padding:10px 12px calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));background:var(--bg)}
+  #speakBtn{min-height:82px;font-size:37px;border-radius:22px}
+}
+@media (max-width:640px) and (max-height:780px){
+  body{padding-top:8px}
+  .wrap{padding-bottom:116px}
+  .top{padding-bottom:6px}
+  .place{font-size:24px}
+  .date{font-size:17px}
+  .clock .t{font-size:36px}
+  .clock .ampm{font-size:17px}
+  .banner{padding:11px 14px}
+  .banner .icon{width:50px;height:50px}
+  .banner h1{font-size:28px}
+  .banner .sub{font-size:18px}
+  .now{margin-top:8px;padding:8px 14px}
+  .now .big{font-size:64px}
+  .now .meta{font-size:18px}
+  .duo{margin-top:8px}
+  .tile{padding:10px 12px}
+  .tile .lab{font-size:17px}
+  .tile .val{font-size:38px}
+  .tile .note{font-size:20px}
+  .tile .when{font-size:18px}
+  #clothNote{font-size:27px}
+  #clothSub{font-size:16px}
+  h2{font-size:23px;margin:10px 2px 5px}
+  .seg{padding:6px 4px}
+  .seg .name{font-size:23px}
+  .seg .icon{width:30px;height:30px}
+  .seg .cond{font-size:16px}
+  .seg .temp{font-size:23px}
+  .seg .rain{font-size:16px}
+  h2.fold{margin-top:max(20px,calc(100svh - 724px))}
+  #speakBtn{min-height:74px;font-size:34px}
+}
+@media (max-width:360px){
+  .banner .icon{width:52px;height:52px}
+  .banner h1{font-size:29px}
+  .now .big{font-size:68px}
+  #clothNote{font-size:28px}
+  .seg .name{font-size:24px}
+  .seg .icon{width:30px;height:30px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section class="line-warn" id="lineWarn" role="alert">
+    <p id="lineWarnText">你是在 LINE 裡面開的，這樣沒有聲音。請複製連結，改用 Chrome 打開。</p>
+    <button id="copyLinkBtn" type="button">複製連結</button>
+  </section>
+
+  <div class="top">
+    <div>
+      <div class="place">台中梧棲</div>
+      <div class="date" id="dateLine">—</div>
+    </div>
+    <div class="clock">
+      <div class="t" id="clockTime">--:--</div>
+      <div class="ampm" id="clockAmpm">—</div>
+    </div>
+  </div>
+
+  <section class="banner" aria-live="polite">
+    <div class="icon" id="bannerIcon"></div>
+    <div>
+      <h1 id="conclusion">天氣載入中…</h1>
+      <div class="sub" id="conclusionSub"></div>
+    </div>
+  </section>
+
+  <section class="now">
+    <div class="big"><span id="nowTemp">--</span><small>°C</small></div>
+    <div class="meta">
+      <div><span class="lab">體感</span> <span id="feelTemp">--°</span></div>
+      <div><span class="lab">今日</span> <span id="todayRange">--–--°</span></div>
+      <div><span class="lab">風</span> <span id="windLine">--</span></div>
+    </div>
+  </section>
+
+  <div class="duo">
+    <section class="tile">
+      <div class="lab">接下來下雨機會</div>
+      <div class="val" id="rainVal">--%</div>
+      <div class="note" id="rainNote">—</div>
+      <div class="when" id="rainWhen">—</div>
+    </section>
+    <section class="tile">
+      <div class="lab">穿衣建議</div>
+      <div class="note" id="clothNote">—</div>
+      <div class="lab" id="clothSub" style="margin-top:6px"></div>
+    </section>
+  </div>
+
+  <h2>今天</h2>
+  <div class="segs" id="segs"></div>
+
+  <h2 class="fold">明天</h2>
+  <section class="tomorrow">
+    <div class="icon" id="tomIcon"></div>
+    <div>
+      <div class="main" id="tomMain">—</div>
+      <div class="sub" id="tomSub"></div>
+      <div class="when" id="tomWhen" style="display:none"></div>
+    </div>
+  </section>
+
+  <h2>一週</h2>
+  <section class="week" id="week"></section>
+
+  <div class="foot">
+    <div class="status" id="statusLine">資料來源 Open-Meteo</div>
+    <button class="setup-btn" id="setupBtn" type="button">設定說明</button>
+  </div>
+</div>
+
+<div class="speakbar">
+  <div class="inner">
+    <div class="speech-msg" id="speakMsg" role="alert"></div>
+    <button id="speakBtn" type="button" aria-label="唸給我聽">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 9v6h4l6 5V4L8 9H4z" fill="currentColor"/><path d="M17 8.5a5 5 0 0 1 0 7M19.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      <span id="speakLabel">唸給我聽</span>
+    </button>
+  </div>
+</div>
+
+<div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="setupTitle">
+  <div class="sheet">
+    <h3 id="setupTitle">設定說明（給家人看）</h3>
+    <p class="intro">這頁是給爸爸那台安卓手機專用的，不用登入、不用進 Muse。照下面設定一次，之後爸爸抬頭就看到天氣，想聽就按大按鈕。</p>
+    <ol>
+      <li>在爸爸手機用 <b>Chrome</b> 打開這頁的公開連結（分享後取得的網址）。</li>
+      <li>點 Chrome 右上角 <b>⋮ → 加入主畫面</b>（有些版本叫「安裝應用程式」），主畫面會多一個「梧棲天氣」圖示。</li>
+      <li>從主畫面圖示打開，會是<b>全螢幕</b>、沒有網址列，爸爸不會誤觸其他東西。</li>
+      <li><b>螢幕常亮：</b>手機「設定 → 螢幕 → 螢幕逾時」調到最長；或開啟開發人員選項的「充電時不休眠」。這頁開啟時也會自動要求螢幕保持喚醒（按過一次大按鈕後最可靠）。</li>
+      <li>手機<b>插電</b>放在桌上，像時鐘一樣常亮顯示；亮度調到看得清楚就好，不用最亮。</li>
+      <li>建議開啟<b>勿擾模式</b>、關掉不必要的通知，避免跳出視窗擋住天氣。</li>
+      <li>天氣只在 <b>04:30–20:30</b> 之間每 30 分鐘自動更新，不用重新整理。20:30 之後到隔天 04:30 不更新，畫面會稍微變暗不刺眼，保留最後一次資料（下方會顯示資料時間），04:30 自動更新成當天資料；夜間按「唸給我聽」一樣會唸。斷網時會顯示上次的資料和時間，不會變空白。</li>
+    </ol>
+    <p class="note">語音說明：「唸給我聽」是網路語音檔逐句播放（國語），需要連上網路；網路語音失敗時才改用手機內建語音。如果按了沒聲音：先確認<b>媒體音量</b>有開（不是鈴聲音量），並確認手機有連上網路（Wi-Fi 或行動數據）。</p>
+    <button class="close" id="closeSetup" type="button">關閉</button>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+var LAT=24.2551, LON=120.5316;
+var API="https://api.open-meteo.com/v1/forecast?latitude="+LAT+"&longitude="+LON+
+  "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m"+
+  "&hourly=temperature_2m,precipitation_probability,weather_code"+
+  "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"+
+  "&timezone=Asia%2FTaipei&forecast_days=8";
+
+/* 內建備援資料：2026-12-15 上午 9:40 抓的梧棲天氣，連不上網路時先顯示這份，不會空白 */
+var FALLBACK={"current":{"time":"2026-12-15T09:30","temperature_2m":19.8,"relative_humidity_2m":66,"apparent_temperature":17.0,"is_day":1,"weather_code":0,"wind_speed_10m":26.0},"daily":{"time":["2026-12-15","2026-12-16","2026-12-17","2026-12-18","2026-12-19","2026-12-20","2026-12-21","2026-12-22"],"weather_code":[3,1,53,3,51,95,2,0],"temperature_2m_max":[22.1,23.7,25.5,25.2,25.8,18.1,18.2,22.1],"temperature_2m_min":[16.2,15.7,16.8,18.0,17.7,13.4,13.2,13.5],"precipitation_probability_max":[0,0,31,21,51,65,9,5]},"hourly":{"time":["2026-12-15T00:00","2026-12-15T01:00","2026-12-15T02:00","2026-12-15T03:00","2026-12-15T04:00","2026-12-15T05:00","2026-12-15T06:00","2026-12-15T07:00","2026-12-15T08:00","2026-12-15T09:00","2026-12-15T10:00","2026-12-15T11:00","2026-12-15T12:00","2026-12-15T13:00","2026-12-15T14:00","2026-12-15T15:00","2026-12-15T16:00","2026-12-15T17:00","2026-12-15T18:00","2026-12-15T19:00","2026-12-15T20:00","2026-12-15T21:00","2026-12-15T22:00","2026-12-15T23:00","2026-12-16T00:00","2026-12-16T01:00","2026-12-16T02:00","2026-12-16T03:00","2026-12-16T04:00","2026-12-16T05:00","2026-12-16T06:00","2026-12-16T07:00","2026-12-16T08:00","2026-12-16T09:00","2026-12-16T10:00","2026-12-16T11:00","2026-12-16T12:00","2026-12-16T13:00","2026-12-16T14:00","2026-12-16T15:00","2026-12-16T16:00","2026-12-16T17:00","2026-12-16T18:00","2026-12-16T19:00","2026-12-16T20:00","2026-12-16T21:00","2026-12-16T22:00","2026-12-16T23:00"],"temperature_2m":[16.9,16.8,16.8,16.7,16.7,16.7,16.7,16.7,17.6,19.0,20.4,21.3,21.8,22.1,21.8,21.3,20.3,19.2,18.2,17.4,16.9,16.6,16.4,16.2,16.3,16.2,16.1,16.0,15.7,15.8,15.9,16.0,18.1,20.5,22.3,23.2,23.6,23.6,23.3,22.8,21.9,21.4,20.9,20.2,19.5,19.0,18.5,17.7],"precipitation_probability":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"weather_code":[2,1,1,2,3,2,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}};
+var FALLBACK_AT="2026-12-15T09:40";
+
+var $=function(id){return document.getElementById(id)};
+
+/* LINE 內建瀏覽器沒有語音功能：偵測到就顯示最上方提示，請改用 Chrome 開 */
+(function(){
+  var inLine=/Line\//i.test(navigator.userAgent||"");
+  if(!inLine)return;
+  $("lineWarn").classList.add("show");
+  var btn=$("copyLinkBtn"),timer=null;
+  function feedback(text){
+    btn.textContent=text;
+    if(timer)clearTimeout(timer);
+    timer=setTimeout(function(){btn.textContent="複製連結"},4000);
+  }
+  function fallbackCopy(url){
+    var ta=document.createElement("textarea");
+    ta.value=url;
+    ta.setAttribute("readonly","");
+    ta.style.position="fixed";ta.style.top="0";ta.style.opacity="0";
+    document.body.appendChild(ta);
+    ta.select();ta.setSelectionRange(0,url.length);
+    var ok=false;
+    try{ok=document.execCommand("copy")}catch(e){ok=false}
+    document.body.removeChild(ta);
+    feedback(ok?"已複製，去 Chrome 貼上":"複製失敗，請長按連結複製");
+  }
+  btn.addEventListener("click",function(){
+    var url=window.location.href;
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      navigator.clipboard.writeText(url).then(function(){
+        feedback("已複製，去 Chrome 貼上");
+      },function(){fallbackCopy(url)});
+    }else fallbackCopy(url);
+  });
+})();
+var lastData=null, lastAt=null, speechText="", lastOk=false;
+/* 更新時段：Asia/Taipei 04:30–20:30 每 30 分鐘；夜間不抓新資料、畫面變暗 */
+var UPDATE_START=4*60+30, UPDATE_END=20*60+30;
+var isNight=false, fetching=false, lastFailed=false, lastAttemptMs=0, lastSlot=null;
+
+function icon(kind){
+  var sun='<circle cx="34" cy="34" r="15" fill="#f5a623"/><g stroke="#f5a623" stroke-width="5" stroke-linecap="round">'+
+    '<line x1="34" y1="6" x2="34" y2="13"/><line x1="34" y1="55" x2="34" y2="62"/><line x1="6" y1="34" x2="13" y2="34"/><line x1="55" y1="34" x2="62" y2="34"/>'+
+    '<line x1="14" y1="14" x2="19" y2="19"/><line x1="49" y1="49" x2="54" y2="54"/><line x1="54" y1="14" x2="49" y2="19"/><line x1="19" y1="49" x2="14" y2="54"/></g>';
+  var cloud='<path d="M22 52a13 13 0 0 1-1-25.9A17 17 0 0 1 54 22a12.5 12.5 0 0 1-2 30z" fill="#dbe7f1" stroke="#8fb0c9" stroke-width="3"/>';
+  var cloudSmall='<path d="M30 60a11 11 0 0 1-1-21.9A14.5 14.5 0 0 1 57 34a10.5 10.5 0 0 1-1.5 26z" fill="#eef4fa" stroke="#8fb0c9" stroke-width="3"/>';
+  var sunSmall='<circle cx="26" cy="26" r="12" fill="#f5a623"/><g stroke="#f5a623" stroke-width="4.5" stroke-linecap="round">'+
+    '<line x1="26" y1="4" x2="26" y2="10"/><line x1="4" y1="26" x2="10" y2="26"/><line x1="11" y1="11" x2="15" y2="15"/><line x1="41" y1="11" x2="37" y2="15"/></g>';
+  var drops='<g stroke="#2f8fe0" stroke-width="5" stroke-linecap="round"><line x1="26" y1="58" x2="22" y2="68"/><line x1="40" y1="58" x2="36" y2="68"/><line x1="54" y1="58" x2="50" y2="68"/></g>';
+  var bolt='<path d="M40 50 L28 68 h9 L33 82 L50 62 h-10 L46 50z" fill="#f5a623" stroke="#d98a06" stroke-width="2" stroke-linejoin="round"/>';
+  var fog='<g stroke="#9db8cc" stroke-width="5" stroke-linecap="round"><line x1="18" y1="60" x2="56" y2="60"/><line x1="24" y1="70" x2="50" y2="70"/></g>';
+  var body="";
+  if(kind==="sun")body=sun;
+  else if(kind==="partly")body=sunSmall+cloudSmall;
+  else if(kind==="cloud")body=cloud;
+  else if(kind==="rain")body=cloud+drops;
+  else if(kind==="thunder")body=cloud+bolt;
+  else if(kind==="fog")body=cloud+fog;
+  else body=cloud;
+  return '<svg viewBox="0 0 72 86" aria-hidden="true">'+body+'</svg>';
+}
+
+function cond(code){
+  if(code===0)return{label:"晴天",icon:"sun",sev:0};
+  if(code===1)return{label:"大部分晴天",icon:"partly",sev:1};
+  if(code===2)return{label:"晴時多雲",icon:"partly",sev:2};
+  if(code===3)return{label:"陰天",icon:"cloud",sev:3};
+  if(code===45||code===48)return{label:"有霧",icon:"fog",sev:4};
+  if(code>=51&&code<=57)return{label:"毛毛雨",icon:"rain",sev:5};
+  if(code>=61&&code<=67)return{label:"下雨",icon:"rain",sev:6};
+  if(code>=71&&code<=77)return{label:"下雪",icon:"cloud",sev:6};
+  if(code>=80&&code<=82)return{label:"陣雨",icon:"rain",sev:6};
+  if(code===85||code===86)return{label:"下雪",icon:"cloud",sev:6};
+  if(code>=95)return{label:"雷雨",icon:"thunder",sev:7};
+  return{label:"陰天",icon:"cloud",sev:3};
+}
+function isRainy(code){return cond(code).sev>=5}
+
+var WEEK=["星期日","星期一","星期二","星期三","星期四","星期五","星期六"];
+function weekdayOf(iso){var p=iso.split("-");return WEEK[new Date(+p[0],+p[1]-1,+p[2]).getDay()]}
+function r(n){return Math.round(n)}
+
+function numZh(n){
+  n=Math.round(Math.abs(n));
+  var d="零一二三四五六七八九";
+  if(n<10)return d[n];
+  if(n<20)return "十"+(n%10?d[n%10]:"");
+  if(n<100)return d[Math.floor(n/10)]+"十"+(n%10?d[n%10]:"");
+  return String(n);
+}
+
+function clothing(feel,minT,wind){
+  var main,sub;
+  if(feel<12||minT<11){main="穿厚外套";sub="最好再圍圍巾，比較不會著涼";}
+  else if(feel<17||minT<15){main="要穿外套";sub="早晚比較冷，外套帶著";}
+  else if(feel<21||minT<19){main="穿薄外套";sub="白天比較熱，晚上要加衣服";}
+  else if(feel<27){main="短袖就好";sub="不用穿外套";}
+  else{main="天氣很熱";sub="要多喝水，不要曬太久太陽";}
+  if(wind>=38)sub+="；風很大，帽子顧好";
+  else if(wind>=26)sub+="；風不小";
+  return{main:main,sub:sub};
+}
+function windWord(w){
+  if(w>=50)return "風非常大";
+  if(w>=38)return "風很大";
+  if(w>=26)return "風不小";
+  if(w>=15)return "有一點風";
+  return "沒什麼風";
+}
+
+function segment(hourly,dateIso,h0,h1){
+  var temps=[],rain=0,best=null;
+  for(var i=0;i<hourly.time.length;i++){
+    var t=hourly.time[i];
+    if(t.slice(0,10)!==dateIso)continue;
+    var h=+t.slice(11,13);
+    if(h<h0||h>=h1)continue;
+    temps.push(hourly.temperature_2m[i]);
+    var p=hourly.precipitation_probability[i];
+    if(p!=null&&p>rain)rain=p;
+    var c=cond(hourly.weather_code[i]);
+    if(!best||c.sev>best.sev)best=c;
+  }
+  if(!temps.length)return null;
+  return{min:Math.min.apply(null,temps),max:Math.max.apply(null,temps),rain:rain,cond:best};
+}
+
+/* 雨時區間：用每小時下雨機率，找接下來機率 30% 以上的連續時段 */
+function periodOf(h){
+  if(h===0||h===24)return "半夜";
+  if(h<6)return "清晨";
+  if(h<12)return "上午";
+  if(h===12)return "中午";
+  if(h<18)return "下午";
+  return "晚上";
+}
+function hourLabel(h,speech,showPeriod){
+  if(h===0||h===24)return "半夜";
+  var h12=h%12;if(h12===0)h12=12;
+  var num=speech?(h12===2?"兩":numZh(h12)):String(h12);
+  return (showPeriod?periodOf(h):"")+num+"點";
+}
+function intervalLabel(run,speech){
+  var same=periodOf(run.start)===periodOf(run.end);
+  return hourLabel(run.start,speech,true)+"到"+hourLabel(run.end,speech,!same);
+}
+function rainInfo(hourly,dateIso,startHour){
+  var probs={},peak=0,earlierPeak=0,has=false,i,t,h,p;
+  for(i=0;i<hourly.time.length;i++){
+    t=hourly.time[i];
+    if(t.slice(0,10)!==dateIso)continue;
+    h=+t.slice(11,13);
+    p=hourly.precipitation_probability[i];
+    if(p==null)p=0;
+    probs[h]=p;
+    if(h>=startHour){has=true;if(p>peak)peak=p;}
+    else if(p>earlierPeak)earlierPeak=p;
+  }
+  var runs=[];
+  h=startHour;
+  while(h<24){
+    if(probs[h]!=null&&probs[h]>=30){
+      var s=h,rp=probs[h];
+      while(h<24&&probs[h]!=null&&probs[h]>=30){
+        if(probs[h]>rp)rp=probs[h];
+        h++;
+      }
+      runs.push({start:s,end:h,peak:rp});
+    }else h++;
+  }
+  /* 有 50% 以上的時段就顯示那些（最多兩段）；都沒有，就顯示機率最高的一段 */
+  var strong=runs.filter(function(x){return x.peak>=50});
+  var picked;
+  if(strong.length){
+    picked=strong.slice().sort(function(a,b){return b.peak-a.peak}).slice(0,2)
+      .sort(function(a,b){return a.start-b.start});
+  }else if(runs.length){
+    picked=[runs.slice().sort(function(a,b){return b.peak-a.peak||a.start-b.start})[0]];
+  }else picked=[];
+  return{has:has,peak:peak,earlierPeak:earlierPeak,runs:picked};
+}
+function runsLabel(runs,speech){
+  return runs.map(function(x){return intervalLabel(x,speech)}).join("、");
+}
+
+function render(data,atIso,ok){
+  lastData=data;lastAt=atIso;lastOk=ok;
+  var cur=data.current,daily=data.daily,hourly=data.hourly;
+  var today=daily.time[0];
+  var nowCond=cond(cur.weather_code);
+  var todayCond=cond(daily.weather_code[0]);
+  /* 下雨機會看「接下來」：從現在這個小時開始算，較早下過的雨不會再提醒 */
+  var curHour=0;
+  if(cur.time&&cur.time.slice(0,10)===today)curHour=+cur.time.slice(11,13);
+  var rain=rainInfo(hourly,today,curHour);
+  var rainToday=rain.has?rain.peak:daily.precipitation_probability_max[0];
+  if(rainToday==null)rainToday=0;
+  var rainingNow=isRainy(cur.weather_code);
+  var tMax=daily.temperature_2m_max[0],tMin=daily.temperature_2m_min[0];
+  var cloth=clothing(cur.apparent_temperature,tMin,cur.wind_speed_10m);
+
+  var headline,sub,iconKind,umbrella;
+  if(rainingNow||rainToday>=50){
+    headline="今天會下雨，要帶傘";umbrella="要帶傘出門";
+    iconKind=(nowCond.icon==="thunder"||todayCond.icon==="thunder")?"thunder":"rain";
+    sub=rainingNow?"現在有下雨，出門要帶傘"
+      :"接下來下雨機會 "+rainToday+"%，出門要帶傘";
+  }else if(rainToday>=30){
+    headline="今天最好帶傘";umbrella="最好帶傘";
+    iconKind="rain";
+    sub="接下來下雨機會 "+rainToday+"%，帶把傘比較安心";
+  }else{
+    headline=(nowCond.icon==="sun"||nowCond.icon==="partly")?"今天晴天，不用帶傘":"今天陰天，不用帶傘";
+    umbrella="不用帶傘";
+    iconKind=nowCond.icon;
+    sub="接下來下雨機會 "+rainToday+"%";
+    if(cur.wind_speed_10m>=26)sub+="，不過"+windWord(cur.wind_speed_10m);
+  }
+
+  /* 雨時區間文字（畫面＋語音） */
+  var rainWhenText,rainWhenClass,rainSpeech;
+  if(rain.runs.length){
+    rainWhenText=runsLabel(rain.runs,false)+"比較會下雨";
+    rainWhenClass="when";
+    rainSpeech=runsLabel(rain.runs,true)+"比較會下雨，"+(rainToday>=50?"要帶傘":"最好帶傘")+"。";
+  }else if(rainingNow){
+    rainWhenText="現在有下雨，要帶傘";
+    rainWhenClass="when";
+    rainSpeech="現在有下雨，出門要帶傘。";
+  }else if(rain.earlierPeak>=30){
+    rainWhenText="接下來下雨機會低，不用帶傘";
+    rainWhenClass="when good";
+    rainSpeech="接下來下雨機會低，不用帶傘。";
+  }else{
+    rainWhenText="今天下雨機會低，不用帶傘";
+    rainWhenClass="when good";
+    rainSpeech="今天下雨機會低，不用帶傘。";
+  }
+  $("conclusion").textContent=headline;
+  $("conclusionSub").textContent=sub;
+  $("bannerIcon").innerHTML=icon(iconKind);
+
+  $("nowTemp").textContent=r(cur.temperature_2m);
+  $("feelTemp").textContent=r(cur.apparent_temperature)+"°";
+  $("todayRange").textContent=r(tMin)+"–"+r(tMax)+"°";
+  $("windLine").textContent=windWord(cur.wind_speed_10m);
+
+  $("rainVal").textContent=rainToday+"%";
+  var rn=$("rainNote");
+  rn.textContent=umbrella;
+  rn.className="note "+(rainingNow||rainToday>=50?"bad":rainToday>=30?"warn":"good");
+  var rw=$("rainWhen");
+  rw.textContent=rainWhenText;
+  rw.className=rainWhenClass;
+  $("clothNote").textContent=cloth.main;
+  $("clothSub").textContent=cloth.sub;
+
+  var segs=[["上午",6,12],["下午",12,18],["晚上",18,24]];
+  var html="";
+  segs.forEach(function(s){
+    var g=segment(hourly,today,s[1],s[2]);
+    if(!g)return;
+    html+='<div class="seg"><div class="name">'+s[0]+'</div>'+
+      '<div class="icon">'+icon(g.cond.icon)+'</div>'+
+      '<div class="cond">'+g.cond.label+'</div>'+
+      '<div class="temp">'+r(g.min)+'–'+r(g.max)+'°</div>'+
+      '<div class="rain">下雨 '+g.rain+'%</div></div>';
+  });
+  $("segs").innerHTML=html;
+
+  var tomCond=cond(daily.weather_code[1]);
+  var tomRainInfo=rainInfo(hourly,daily.time[1],0);
+  var tomRain=tomRainInfo.has?tomRainInfo.peak:daily.precipitation_probability_max[1];
+  if(tomRain==null)tomRain=0;
+  $("tomIcon").innerHTML=icon(tomCond.icon);
+  $("tomMain").textContent=tomCond.label+"，"+r(daily.temperature_2m_min[1])+"–"+r(daily.temperature_2m_max[1])+"°";
+  $("tomSub").textContent="下雨機會 "+tomRain+"%"+(tomRain>=50?"，要帶傘":tomRain>=30?"，最好帶傘":"，不用帶傘");
+  var tw=$("tomWhen"),tomSpeech="";
+  if(tomRainInfo.runs.length){
+    tw.textContent=runsLabel(tomRainInfo.runs,false)+"比較會下雨";
+    tw.style.display="";
+    tomSpeech=runsLabel(tomRainInfo.runs,true)+"比較會下雨。";
+  }else{
+    tw.textContent="";
+    tw.style.display="none";
+  }
+
+  var wh="";
+  for(var i=1;i<Math.min(8,daily.time.length);i++){
+    var c=cond(daily.weather_code[i]);
+    var rp=daily.precipitation_probability_max[i];if(rp==null)rp=0;
+    wh+='<div class="row"><div class="day">'+weekdayOf(daily.time[i])+'</div>'+
+      '<div class="icon">'+icon(c.icon)+'</div>'+
+      '<div class="cond">'+c.label+'</div>'+
+      '<div class="temp">'+r(daily.temperature_2m_min[i])+'–'+r(daily.temperature_2m_max[i])+'°</div>'+
+      '<div class="rain">下雨 '+rp+'%</div></div>';
+  }
+  $("week").innerHTML=wh;
+
+  updateStatus();
+
+  speechText=
+    headline.replace("，","。")+"。"+
+    "現在梧棲"+numZh(cur.temperature_2m)+"度，體感"+numZh(cur.apparent_temperature)+"度，"+windWord(cur.wind_speed_10m)+"。"+
+    "今天最高"+numZh(tMax)+"度，最低"+numZh(tMin)+"度，接下來下雨機會百分之"+numZh(rainToday)+"。"+
+    rainSpeech+
+    cloth.main+"，"+cloth.sub.replace("；","，")+"。"+
+    "明天"+tomCond.label+"，"+numZh(daily.temperature_2m_min[1])+"到"+numZh(daily.temperature_2m_max[1])+"度，下雨機會百分之"+numZh(tomRain)+"。"+
+    tomSpeech;
+}
+
+function taipeiNow(){
+  var parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Taipei",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date());
+  var m={};parts.forEach(function(p){m[p.type]=p.value});
+  var hour=+m.hour%24, minute=+m.minute;
+  return{year:m.year,month:m.month,day:m.day,hour:hour,minute:minute,
+    minutes:hour*60+minute,
+    iso:m.year+"-"+m.month+"-"+m.day+"T"+(hour<10?"0":"")+hour+":"+m.minute,
+    date:m.year+"-"+m.month+"-"+m.day};
+}
+function inUpdateWindow(minutes){return minutes>=UPDATE_START&&minutes<=UPDATE_END}
+function updateStatus(){
+  if(!lastAt)return;
+  var at=lastAt.replace("T"," ").slice(5,16).replace("-","/");
+  if(isNight){
+    $("statusLine").innerHTML='<span class="night-note">夜間不更新，顯示 '+at+' 的資料，明早 04:30 自動更新</span>・資料來源 Open-Meteo（梧棲）';
+  }else if(lastOk){
+    $("statusLine").innerHTML="資料來源 Open-Meteo（梧棲）・"+at+" 更新・04:30–20:30 每 30 分鐘自動更新";
+  }else{
+    $("statusLine").innerHTML='<span class="stale">現在連不上網路，顯示 '+at+' 的資料</span>・資料來源 Open-Meteo（梧棲）';
+  }
+}
+function fetchWeather(){
+  if(fetching)return;
+  var now=taipeiNow();
+  if(!inUpdateWindow(now.minutes))return; /* 夜間不抓新資料，保留最後一次資料 */
+  fetching=true;lastAttemptMs=Date.now();
+  lastSlot=now.date+"#"+Math.floor(now.minutes/30);
+  fetch(API).then(function(res){
+    if(!res.ok)throw new Error(res.status);
+    return res.json();
+  }).then(function(data){
+    if(!data||!data.current||!data.daily)throw new Error("bad data");
+    fetching=false;lastFailed=false;
+    render(data,taipeiNow().iso,true);
+  }).catch(function(){
+    fetching=false;lastFailed=true;
+    if(lastData)render(lastData,lastAt,false);
+  });
+}
+function scheduleCheck(){
+  var now=taipeiNow();
+  var night=!inUpdateWindow(now.minutes);
+  if(night!==isNight){
+    isNight=night;
+    document.body.classList.toggle("night",night);
+    updateStatus();
+  }
+  if(night)return;
+  var slot=now.date+"#"+Math.floor(now.minutes/30);
+  /* 每個整點／半點更新一次（04:30 第一班、20:30 最後一班）；失敗 5 分鐘後再試 */
+  if(slot!==lastSlot||(lastFailed&&Date.now()-lastAttemptMs>=5*60*1000))fetchWeather();
+}
+isNight=!inUpdateWindow(taipeiNow().minutes);
+document.body.classList.toggle("night",isNight);
+render(FALLBACK,FALLBACK_AT,false);
+scheduleCheck();
+setInterval(scheduleCheck,10000);
+document.addEventListener("visibilitychange",function(){
+  if(!document.hidden){scheduleCheck();requestWakeLock();}
+});
+
+function tickClock(){
+  var now=taipeiNow();
+  var h=now.hour;
+  var ampm=h<6?"清晨":h<12?"上午":h<13?"中午":h<18?"下午":"晚上";
+  var h12=h%12;if(h12===0)h12=12;
+  $("clockTime").textContent=h12+":"+(now.minute<10?"0":"")+now.minute;
+  $("clockAmpm").textContent=ampm;
+  var wd=new Date(+now.year,+now.month-1,+now.day).getDay();
+  $("dateLine").textContent=(+now.month)+"月"+(+now.day)+"日 "+WEEK[wd];
+}
+tickClock();
+setInterval(tickClock,10000);
+
+var speakBtn=$("speakBtn"),speakLabel=$("speakLabel"),speakMsg=$("speakMsg"),speaking=false;
+/* 播報改用網路語音檔逐句播放（Google Translate TTS，國語 zh-TW），
+   不再依賴手機內建語音引擎（各廠牌引擎狀況不一，常按了沒聲音）；
+   音檔載入／播放失敗時，才 fallback 手機 speechSynthesis。 */
+var utterances=[],cachedVoices=[],userStopped=false,started=false;
+var startWatchdog=null,keepAlive=null;
+var audioEl=null,preloadEl=null,playQueue=[],playIndex=0,playSession=0;
+var audioStarted=false,audioWatchdog=null,fallbackTried=false;
+function showSpeakMsg(text){speakMsg.textContent=text;speakMsg.classList.add("show")}
+function hideSpeakMsg(){speakMsg.textContent="";speakMsg.classList.remove("show")}
+function setSpeaking(on){
+  speaking=on;
+  speakBtn.classList.toggle("speaking",on);
+  speakLabel.textContent=on?"正在唸…":"唸給我聽";
+  speakBtn.setAttribute("aria-label",on?"正在唸，按一下停止":"唸給我聽");
+}
+function clearSpeechTimers(){
+  if(startWatchdog){clearTimeout(startWatchdog);startWatchdog=null}
+  if(keepAlive){clearInterval(keepAlive);keepAlive=null}
+  if(audioWatchdog){clearTimeout(audioWatchdog);audioWatchdog=null}
+}
+function stopAudio(){
+  if(!audioEl)return;
+  try{audioEl.pause()}catch(e){}
+  audioEl.removeAttribute("src");
+  try{audioEl.load()}catch(e){}
+}
+function finishSpeaking(){
+  playSession++; /* 讓舊的播放回呼全部失效，避免停止後又自己接著唸 */
+  clearSpeechTimers();
+  stopAudio();
+  utterances=[];playQueue=[];playIndex=0;
+  started=false;audioStarted=false;
+  setSpeaking(false);
+}
+/* 逐句切短：每句不超過 90 字，符合 TTS 端點長度限制 */
+function splitSpeech(text){
+  var out=[];
+  text.split("。").forEach(function(raw){
+    var part=raw.trim();
+    if(!part)return;
+    if(part.length<=90){out.push(part+"。");return}
+    var buf="";
+    part.split("，").forEach(function(seg){
+      if(buf&&(buf+"，"+seg).length>90){out.push(buf+"。");buf=seg}
+      else buf=buf?buf+"，"+seg:seg;
+    });
+    if(buf)out.push(buf+"。");
+  });
+  return out.length?out:[text];
+}
+function ttsUrl(part){
+  return "https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=zh-TW&q="+encodeURIComponent(part);
+}
+function playNext(session){
+  if(session!==playSession||userStopped)return;
+  if(playIndex>=playQueue.length){finishSpeaking();return}
+  if(!audioEl){audioEl=new Audio();audioEl.preload="auto"}
+  audioStarted=false;
+  audioEl.onplaying=function(){
+    if(session!==playSession)return;
+    audioStarted=true;
+    if(audioWatchdog){clearTimeout(audioWatchdog);audioWatchdog=null}
+    /* 預先載入下一句，減少句與句之間的停頓 */
+    if(playIndex+1<playQueue.length){
+      try{preloadEl=new Audio();preloadEl.preload="auto";preloadEl.src=ttsUrl(playQueue[playIndex+1]);preloadEl.load()}catch(e){}
+    }
+  };
+  audioEl.onended=function(){
+    if(session!==playSession||userStopped)return;
+    playIndex++;
+    playNext(session);
+  };
+  audioEl.onerror=function(){
+    if(session!==playSession||userStopped||fallbackTried)return;
+    fallbackToSynthesis(session,playQueue.slice(playIndex));
+  };
+  audioEl.src=ttsUrl(playQueue[playIndex]);
+  var p=null;
+  try{p=audioEl.play()}catch(e){p=null;fallbackToSynthesis(session,playQueue.slice(playIndex));return}
+  if(p&&p.catch)p.catch(function(){
+    if(session!==playSession||userStopped||fallbackTried)return;
+    fallbackToSynthesis(session,playQueue.slice(playIndex));
+  });
+  /* 音檔遲遲沒開始播（網路太慢或被擋）就改用手機語音，不要默默卡住 */
+  if(audioWatchdog)clearTimeout(audioWatchdog);
+  audioWatchdog=setTimeout(function(){
+    audioWatchdog=null;
+    if(session===playSession&&!audioStarted&&!userStopped&&!fallbackTried)
+      fallbackToSynthesis(session,playQueue.slice(playIndex));
+  },12000);
+}
+function fallbackToSynthesis(session,parts){
+  if(session!==playSession||fallbackTried)return;
+  fallbackTried=true;
+  if(audioWatchdog){clearTimeout(audioWatchdog);audioWatchdog=null}
+  stopAudio();
+  if(!window.speechSynthesis||!window.SpeechSynthesisUtterance){
+    finishSpeaking();
+    showSpeakMsg("唸不出來：網路語音載入失敗，這台也沒有手機語音。請確認手機有連上網路、媒體音量有開，再按一次。");
+    return;
+  }
+  speakWithSynthesis(session,parts);
+}
+/* voices 常常要等 voiceschanged 才載入：頁面一開就先抓並快取，備援時才能同步挑語音 */
+function refreshVoices(){
+  try{cachedVoices=speechSynthesis.getVoices()||[]}catch(e){cachedVoices=[]}
+  return cachedVoices;
+}
+if(window.speechSynthesis){
+  refreshVoices();
+  if(speechSynthesis.addEventListener)speechSynthesis.addEventListener("voiceschanged",refreshVoices);
+  else speechSynthesis.onvoiceschanged=refreshVoices;
+}
+function pickVoice(){
+  var vs=cachedVoices.length?cachedVoices:refreshVoices();
+  var pref=["zh-tw","cmn-hant-tw","zh-hant","zh-cn","cmn-hans-cn","zh","cmn"];
+  var i,j,lang;
+  for(i=0;i<pref.length;i++){
+    for(j=0;j<vs.length;j++){
+      lang=(vs[j].lang||"").toLowerCase().replace(/_/g,"-");
+      if(lang===pref[i]||lang.indexOf(pref[i]+"-")===0)return vs[j];
+    }
+  }
+  for(j=0;j<vs.length;j++){
+    if(/chinese|中文|國語|普通话|普通話/i.test(vs[j].name||""))return vs[j];
+  }
+  return null; /* 沒有中文語音就用預設語音唸，不要因此不唸 */
+}
+function speakWithSynthesis(session,parts){
+  started=false;
+  var voice=pickVoice();
+  var remaining=parts.length;
+  /* utterances 要留著參照，避免被回收後播報中斷、onend 不觸發（Chrome 已知問題） */
+  utterances=parts.map(function(part){
+    var u=new SpeechSynthesisUtterance(part);
+    if(voice){u.voice=voice;u.lang=voice.lang}
+    u.rate=0.85;u.pitch=1;u.volume=1;
+    u.onstart=function(){
+      started=true;
+      if(startWatchdog){clearTimeout(startWatchdog);startWatchdog=null}
+    };
+    u.onend=function(){
+      remaining--;
+      if(remaining<=0&&!userStopped&&session===playSession)finishSpeaking();
+    };
+    u.onerror=function(ev){
+      var code=ev&&ev.error?ev.error:"unknown";
+      if(userStopped||code==="canceled"||code==="interrupted"){
+        if(userStopped)finishSpeaking();
+        return;
+      }
+      try{speechSynthesis.cancel()}catch(e){}
+      finishSpeaking();
+      showSpeakMsg("唸不出來：網路語音和手機語音都失敗（"+code+"）。請確認手機有連上網路、媒體音量有開，再按一次。");
+    };
+    return u;
+  });
+  try{speechSynthesis.resume()}catch(e){}
+  utterances.forEach(function(u){speechSynthesis.speak(u)});
+  startWatchdog=setTimeout(function(){
+    startWatchdog=null;
+    if(session===playSession&&!started&&speaking&&!speechSynthesis.speaking&&!speechSynthesis.pending){
+      try{speechSynthesis.cancel()}catch(e){}
+      finishSpeaking();
+      showSpeakMsg("唸不出來：網路語音和手機語音都沒有開始。請確認手機有連上網路、媒體音量有開，再按一次。");
+    }
+  },3000);
+  keepAlive=setInterval(function(){
+    if(speaking){try{if(speechSynthesis.paused)speechSynthesis.resume()}catch(e){}}
+  },4000);
+}
+speakBtn.addEventListener("click",function(){
+  requestWakeLock();
+  if(speaking){
+    userStopped=true;
+    try{if(window.speechSynthesis)speechSynthesis.cancel()}catch(e){}
+    finishSpeaking();
+    return;
+  }
+  hideSpeakMsg();
+  userStopped=false;started=false;fallbackTried=false;
+  var text=isNight?"夜間沒有更新，這是上次的資料。"+speechText:speechText;
+  playQueue=splitSpeech(text);
+  playIndex=0;
+  playSession++;
+  var session=playSession;
+  setSpeaking(true);
+  /* 點擊當下（使用者手勢內）就播放第一句，避免自動播放限制擋下 */
+  playNext(session);
+});
+var wakeLock=null;
+function requestWakeLock(){
+  if(!("wakeLock" in navigator)||wakeLock)return;
+  navigator.wakeLock.request("screen").then(function(wl){
+    wakeLock=wl;
+    wl.addEventListener("release",function(){wakeLock=null});
+  }).catch(function(){});
+}
+requestWakeLock();
+document.addEventListener("pointerdown",requestWakeLock,{passive:true});
+
+var overlay=$("overlay");
+$("setupBtn").addEventListener("click",function(){overlay.classList.add("open")});
+$("closeSetup").addEventListener("click",function(){overlay.classList.remove("open")});
+overlay.addEventListener("click",function(e){if(e.target===overlay)overlay.classList.remove("open")});
+})();
+</script>
+</body>
+</html>
